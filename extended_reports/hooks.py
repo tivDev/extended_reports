@@ -26,7 +26,9 @@ app_license = "mit"
 
 # include js, css files in header of desk.html
 # app_include_css = "/assets/extended_reports/css/extended_reports.css"
-# app_include_js = "/assets/extended_reports/js/extended_reports.js"
+app_include_js = [
+    "extended_reports.bundle.js"
+]
 
 # include js, css files in header of web template
 # web_include_css = "/assets/extended_reports/css/extended_reports.css"
