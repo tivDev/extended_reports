@@ -1,5 +1,8 @@
+import os
+
 import frappe
 from frappe import _
+from frappe.utils import md_to_html
 
 from erpnext.setup.doctype.transaction_deletion_record.transaction_deletion_record import (
 	get_doctypes_to_be_ignored,
@@ -114,3 +117,10 @@ def get_data(filters):
 
 	rows.sort(key=lambda r: (-r["document_count"], r["doctype_name"]))
 	return rows
+
+
+@frappe.whitelist()
+def get_guideline():
+	guideline_path = os.path.join(os.path.dirname(__file__), "USER_GUIDELINE.md")
+	with open(guideline_path, encoding="utf-8") as guideline_file:
+		return md_to_html(guideline_file.read())

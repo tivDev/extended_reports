@@ -1,5 +1,3 @@
-# Depreciation Schedule vs GL Audit — User Guideline
-
 Compares Asset Depreciation Schedule rows with posted Journal Entry GL amounts to identify posted, pending, overdue, or mismatched depreciation.
 
 ## 1. Purpose
