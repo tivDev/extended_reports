@@ -1,5 +1,3 @@
-# Asset Lifecycle Transaction Register — User Guideline
-
 Provides a consolidated timeline of asset lifecycle events, including movements, repairs, value adjustments, capitalizations, sales, and optional activity logs.
 
 ## 1. Purpose

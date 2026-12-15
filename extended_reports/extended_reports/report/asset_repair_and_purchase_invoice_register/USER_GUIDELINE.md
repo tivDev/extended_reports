@@ -1,5 +1,3 @@
-# Asset Repair and Purchase Invoice Register — User Guideline
-
 Audits Asset Repairs against original asset Purchase Invoices and repair-related Purchase Invoices, including per-asset repair totals.
 
 ## 1. Purpose

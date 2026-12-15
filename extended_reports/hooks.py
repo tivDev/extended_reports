@@ -93,6 +93,8 @@ app_include_js = [
 # before_uninstall = "extended_reports.uninstall.before_uninstall"
 # after_uninstall = "extended_reports.uninstall.after_uninstall"
 
+after_migrate = "extended_reports.setup.after_migration"
+
 # Integration Setup
 # ------------------
 # To set up dependencies/integrations with other apps

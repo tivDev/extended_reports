@@ -1,5 +1,3 @@
-# Asset Disposal and Invoice Register — User Guideline
-
 Reviews asset disposals made through submitted Sales Invoices and compares sale amounts against net book value to highlight gain or loss.
 
 ## 1. Purpose

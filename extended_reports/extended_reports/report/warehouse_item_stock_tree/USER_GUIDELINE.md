@@ -1,5 +1,3 @@
-# Warehouse Item Stock Tree — User Guideline
-
 Displays a warehouse-to-item stock tree with current quantity, availability, reservations, valuation, and replenishment indicators.
 
 ## 1. Purpose

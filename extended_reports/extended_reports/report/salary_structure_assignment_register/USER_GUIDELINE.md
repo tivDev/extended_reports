@@ -1,5 +1,3 @@
-# Salary Structure Assignment Register — User Guideline
-
 Shows Salary Structure Assignment records with employee, compensation, tax, and payroll account details for review and audit.
 
 ## 1. Purpose

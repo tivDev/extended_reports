@@ -1,5 +1,3 @@
-# Item Defaults Register — User Guideline
-
 Lists company-specific Item Default settings so you can review default warehouses, suppliers, cost centers, and accounting accounts for Items.
 
 ## 1. Purpose

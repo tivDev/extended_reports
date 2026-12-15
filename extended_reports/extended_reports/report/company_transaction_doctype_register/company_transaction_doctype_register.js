@@ -1,4 +1,33 @@
 frappe.query_reports["Company Transaction DocType Register"] = {
+	onload: function (report) {
+		report.page.add_inner_button(__("User Guideline"), function () {
+			frappe.call({
+				method:
+					"extended_reports.extended_reports.report.company_transaction_doctype_register.company_transaction_doctype_register.get_guideline",
+				freeze: true,
+				freeze_message: __("Loading guideline..."),
+				callback: function (r) {
+					if (!r.message) {
+						return;
+					}
+
+					const dialog = new frappe.ui.Dialog({
+						title: __("User Guideline"),
+						size: "large",
+						fields: [
+							{
+								fieldtype: "HTML",
+								fieldname: "guideline",
+							},
+						],
+					});
+					dialog.fields_dict.guideline.set_value(r.message);
+					dialog.show();
+				},
+			});
+		});
+	},
+
 	filters: [
 		{
 			fieldname: "company",

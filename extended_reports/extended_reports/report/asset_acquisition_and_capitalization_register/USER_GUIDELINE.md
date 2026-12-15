@@ -1,5 +1,3 @@
-# Asset Acquisition and Capitalization Register — User Guideline
-
 Tracks submitted fixed assets and shows where they were acquired or capitalized from Purchase Invoices, Purchase Receipts, or Asset Capitalization records.
 
 ## 1. Purpose
