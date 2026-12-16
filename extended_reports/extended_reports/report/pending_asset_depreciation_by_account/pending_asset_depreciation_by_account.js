@@ -1,6 +1,26 @@
 // Copyright (c) 2026, Extended Reports and contributors
 // For license information, please see license.txt
 
+function validate_pending_dep_date_range(changed_field) {
+	const from_date = frappe.query_report.get_filter_value("from_date");
+	const to_date = frappe.query_report.get_filter_value("to_date");
+	if (!(from_date && to_date)) return;
+	if (frappe.datetime.get_diff(from_date, to_date) <= 0) return;
+
+	frappe.show_alert({
+		title: __("Invalid Date Range"),
+		message: __("From Date cannot be after To Date"),
+		indicator: "red",
+	});
+
+	// Auto-correct the field the user just changed to keep the range valid.
+	if (changed_field === "from_date") {
+		frappe.query_report.set_filter_value("from_date", to_date);
+	} else {
+		frappe.query_report.set_filter_value("to_date", from_date);
+	}
+}
+
 frappe.query_reports["Pending Asset Depreciation by Account"] = {
 	onload: function (report) {
 		report.page.add_inner_button(__("User Guideline"), function () {
@@ -64,6 +84,9 @@ frappe.query_reports["Pending Asset Depreciation by Account"] = {
 			fieldname: "from_date",
 			label: __("From Date"),
 			fieldtype: "Date",
+			on_change: function () {
+				validate_pending_dep_date_range("from_date");
+			},
 		},
 		{
 			fieldname: "to_date",
@@ -71,6 +94,9 @@ frappe.query_reports["Pending Asset Depreciation by Account"] = {
 			fieldtype: "Date",
 			default: frappe.datetime.get_today(),
 			reqd: 1,
+			on_change: function () {
+				validate_pending_dep_date_range("to_date");
+			},
 		},
 		{
 			fieldname: "finance_book",
