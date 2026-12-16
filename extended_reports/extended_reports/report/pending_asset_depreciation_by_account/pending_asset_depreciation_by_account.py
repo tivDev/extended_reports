@@ -603,10 +603,53 @@ def get_guideline():
 		return md_to_html(guideline_file.read())
 
 
+def _has_asset_depreciation_schedule_doctype():
+	"""v15+ model is usable only when ADS exists AND is the active model."""
+	table_exists = frappe.db.table_exists("Asset Depreciation Schedule")
+	if not table_exists:
+		return False
+
+	doctype_exists = frappe.db.exists("DocType", "Asset Depreciation Schedule")
+	if not doctype_exists:
+		return False
+
+	has_company = frappe.db.has_column("Asset Depreciation Schedule", "company")
+	has_asset = frappe.db.has_column("Asset Depreciation Schedule", "asset")
+	# Guard against orphan/broken ADS record on a v14 codebase (table exists but schema/meta is stale).
+	if not has_company or not has_asset:
+		return False
+
+	# v14 marker: Asset carries Depreciation Schedule as a child table ("schedules").
+	# In a real v15+ setup this child-table model is no longer the active one.
+	try:
+		asset_meta = frappe.get_meta("Asset")
+		has_v14_schedules = any(
+			df.fieldtype == "Table" and df.options == "Depreciation Schedule" for df in asset_meta.fields
+		)
+	except Exception as e:
+		has_v14_schedules = False
+	if has_v14_schedules:
+		return False
+
+	try:
+		frappe.get_meta("Asset Depreciation Schedule")
+		return True
+	except Exception as e:
+		return False
+
+
 def get_schedule_rows(filters, asset_ids):
 	if not asset_ids:
 		return []
 
+	use_ads = _has_asset_depreciation_schedule_doctype()
+	if use_ads:
+		return _get_schedule_rows_from_ads(filters, asset_ids)
+
+	return _get_schedule_rows_from_asset(filters, asset_ids)  # v14
+
+
+def _get_schedule_rows_from_ads(filters, asset_ids):
 	ads_filters = {
 		"docstatus": 1,
 		"company": filters.company,
@@ -659,3 +702,46 @@ def get_schedule_rows(filters, asset_ids):
 		)
 
 	return result
+
+
+def _get_schedule_rows_from_asset(filters, asset_ids):
+	# v14: Depreciation Schedule is a child table of Asset (parenttype=Asset)
+	ds_filters = {
+		"parent": ["in", asset_ids],
+		"parenttype": "Asset",
+		"docstatus": 1,
+		"schedule_date": ["<=", filters.to_date],
+	}
+	if filters.get("from_date"):
+		ds_filters["schedule_date"] = ["between", [filters.from_date, filters.to_date]]
+	if filters.get("finance_book"):
+		ds_filters["finance_book"] = filters.finance_book
+
+	rows = frappe.get_all(
+		"Depreciation Schedule",
+		filters=ds_filters,
+		fields=[
+			"parent as asset",
+			"finance_book",
+			"schedule_date",
+			"depreciation_amount",
+			"accumulated_depreciation_amount",
+			"journal_entry",
+		],
+		order_by="schedule_date asc",
+	)
+
+	return [
+		frappe._dict(
+			{
+				"asset": row.asset,
+				"finance_book": row.finance_book,
+				"asset_depreciation_schedule": None,  # no ADS doctype in v14
+				"schedule_date": row.schedule_date,
+				"depreciation_amount": row.depreciation_amount,
+				"accumulated_depreciation_amount": row.accumulated_depreciation_amount,
+				"journal_entry": row.journal_entry,
+			}
+		)
+		for row in rows
+	]
