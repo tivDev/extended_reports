@@ -1,7 +1,6 @@
 import frappe
 from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
-from ditech_core import constants as CONST
 from erpnext import get_default_company
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
