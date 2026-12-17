@@ -31,12 +31,27 @@
 	min-width: 280px;
 }
 
+.filter-dropdown-wrapper {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
 .filter-dropdown-wrapper select {
 	height: 34px !important;
 	border-radius: 6px !important;
 	border-color: var(--border-color, #cbd5e1) !important;
 	font-size: 13px !important;
 	min-width: 170px;
+}
+
+.git-inline-label {
+	margin: 0;
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--text-muted, #64748b);
+	text-transform: uppercase;
+	letter-spacing: 0.2px;
 }
 
 /* Quick Presets Group */
@@ -281,6 +296,33 @@
 	background: #f1f5f9;
 	color: #0f172a;
 	border: 1px solid #cbd5e1;
+}
+
+.remote-name-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 2px 7px;
+	border-radius: 6px;
+	font-size: 11.5px;
+	font-weight: 600;
+	background: #eff6ff;
+	color: #1d4ed8;
+	border: 1px solid #bfdbfe;
+}
+
+.upstream-tracking {
+	font-size: 11px;
+	margin-top: 3px;
+	font-family: monospace;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 150px;
+}
+
+.init-branch-badge {
+	background: #f8fafc;
 }
 
 .remote-box {
