@@ -107,47 +107,16 @@ def get_summary_columns(filters):
 
 
 def get_summary_data(filters):
-	assets = get_assets(filters)
-	if not assets:
-		return []
-
-	account_map = get_depreciation_account_map(filters.company, assets)
-	account_type_map = get_account_type_map(list(set(account_map.values())))
-
-	filtered_assets = {}
-	for asset in assets:
-		account = account_map.get(asset.name)
-		if not account:
-			continue
-		if account_type_map.get(account) != "Depreciation":
-			continue
-		if filters.get("depreciation_account") and account != filters.get("depreciation_account"):
-			continue
-		filtered_assets[asset.name] = asset
-
-	if not filtered_assets:
-		return []
-
-	schedule_rows = get_schedule_rows(filters, list(filtered_assets.keys()))
+	rows = get_pending_schedule_rows(filters)
 	grouped = {}
 
-	for row in schedule_rows:
-		asset = filtered_assets.get(row.asset)
-		if not asset:
-			continue
-
-		account = account_map.get(asset.name)
-		if not account:
-			continue
-
+	for row in rows:
 		is_posted = bool(row.journal_entry)
-		if not filters.get("include_posted") and is_posted:
-			continue
-
 		# Account Summary shows pending amount to pay (not posted)
 		if is_posted:
 			continue
 
+		account = row.depreciation_account
 		amount = flt(row.depreciation_amount)
 		month_key = get_month_key(row.schedule_date)
 		grouped.setdefault(account, {})
@@ -173,222 +142,67 @@ def get_summary_data(filters):
 
 def get_columns():
 	return [
-		{
-			"label": _("Account / Asset"),
-			"fieldname": "account_asset_label",
-			"fieldtype": "Data",
-			"width": 320,
-		},
-		{
-			"label": _("Depreciation Account"),
-			"fieldname": "depreciation_account",
-			"fieldtype": "Link",
-			"options": "Account",
-			"width": 260,
-		},
-		{
-			"label": _("Asset"),
-			"fieldname": "asset",
-			"fieldtype": "Link",
-			"options": "Asset",
-			"width": 140,
-		},
-		{
-			"label": _("Asset Name"),
-			"fieldname": "asset_name",
-			"fieldtype": "Data",
-			"width": 180,
-		},
-		{
-			"label": _("Custodian"),
-			"fieldname": "custodian",
-			"fieldtype": "Link",
-			"options": "Employee",
-			"width": 160,
-		},
-		{
-			"label": _("Custodian Department"),
-			"fieldname": "custodian_department",
-			"fieldtype": "Link",
-			"options": "Department",
-			"width": 150,
-		},
-		{
-			"label": _("Item Code"),
-			"fieldname": "item_code",
-			"fieldtype": "Link",
-			"options": "Item",
-			"width": 140,
-		},
-		{
-			"label": _("Asset Category"),
-			"fieldname": "asset_category",
-			"fieldtype": "Link",
-			"options": "Asset Category",
-			"width": 140,
-		},
-		{
-			"label": _("Total Asset Cost"),
-			"fieldname": "total_asset_cost",
-			"fieldtype": "Currency",
-			"options": "Company:company:default_currency",
-			"width": 140,
-		},
-		{
-			"label": _("Schedule Date"),
-			"fieldname": "schedule_date",
-			"fieldtype": "Date",
-			"width": 110,
-		},
-		{
-			"label": _("Pending Amount"),
-			"fieldname": "pending_amount",
-			"fieldtype": "Currency",
-			"options": "Company:company:default_currency",
-			"width": 140,
-		},
-		{
-			"label": _("Accumulated Amount"),
-			"fieldname": "accumulated_amount",
-			"fieldtype": "Currency",
-			"options": "Company:company:default_currency",
-			"width": 160,
-		},
-		{
-			"label": _("Journal Entry"),
-			"fieldname": "journal_entry",
-			"fieldtype": "Link",
-			"options": "Journal Entry",
-			"width": 160,
-		},
-		{
-			"label": _("Status"),
-			"fieldname": "posting_status",
-			"fieldtype": "Data",
-			"width": 100,
-		},
-		{
-			"label": _("Finance Book"),
-			"fieldname": "finance_book",
-			"fieldtype": "Link",
-			"options": "Finance Book",
-			"width": 130,
-		},
-		{
-			"label": _("Asset Depreciation Schedule"),
-			"fieldname": "asset_depreciation_schedule",
-			"fieldtype": "Link",
-			"options": "Asset Depreciation Schedule",
-			"width": 220,
-		},
-		{
-			"label": _("Asset Cost Center"),
-			"fieldname": "asset_cost_center",
-			"fieldtype": "Link",
-			"options": "Cost Center",
-			"width": 150,
-		},
-		{
-			"label": _("Asset Department"),
-			"fieldname": "asset_department",
-			"fieldtype": "Link",
-			"options": "Department",
-			"width": 150,
-		},
-		{
-			"label": _("Company"),
-			"fieldname": "company",
-			"fieldtype": "Link",
-			"options": "Company",
-			"width": 120,
-		},
-		{
-			"label": _("Row ID"),
-			"fieldname": "row_id",
-			"fieldtype": "Data",
-			"hidden": 1,
-			"width": 10,
-		},
-		{
-			"label": _("Parent Row ID"),
-			"fieldname": "parent_row_id",
-			"fieldtype": "Data",
-			"hidden": 1,
-			"width": 10,
-		},
+		{"label": _("Account / Asset"), "fieldname": "account_asset_label", "fieldtype": "Data", "width": 320},
+		{"label": _("Depreciation Account"), "fieldname": "depreciation_account", "fieldtype": "Link", "options": "Account", "width": 260},
+		{"label": _("Asset"), "fieldname": "asset", "fieldtype": "Link", "options": "Asset", "width": 140},
+		{"label": _("Asset Name"), "fieldname": "asset_name", "fieldtype": "Data", "width": 180},
+		{"label": _("Custodian"), "fieldname": "custodian", "fieldtype": "Link", "options": "Employee", "width": 160},
+		{"label": _("Custodian Department"), "fieldname": "custodian_department", "fieldtype": "Link", "options": "Department", "width": 150},
+		{"label": _("Item Code"), "fieldname": "item_code", "fieldtype": "Link", "options": "Item", "width": 140},
+		{"label": _("Asset Category"), "fieldname": "asset_category", "fieldtype": "Link", "options": "Asset Category", "width": 140},
+		{"label": _("Total Asset Cost"), "fieldname": "total_asset_cost", "fieldtype": "Currency", "options": "Company:company:default_currency", "width": 140},
+		{"label": _("Schedule Date"), "fieldname": "schedule_date", "fieldtype": "Date", "width": 110},
+		{"label": _("Pending Amount"), "fieldname": "pending_amount", "fieldtype": "Currency", "options": "Company:company:default_currency", "width": 140},
+		{"label": _("Accumulated Amount"), "fieldname": "accumulated_amount", "fieldtype": "Currency", "options": "Company:company:default_currency", "width": 160},
+		{"label": _("Journal Entry"), "fieldname": "journal_entry", "fieldtype": "Link", "options": "Journal Entry", "width": 160},
+		{"label": _("Status"), "fieldname": "posting_status", "fieldtype": "Data", "width": 100},
+		{"label": _("Finance Book"), "fieldname": "finance_book", "fieldtype": "Link", "options": "Finance Book", "width": 130},
+		{"label": _("Asset Depreciation Schedule"), "fieldname": "asset_depreciation_schedule", "fieldtype": "Link", "options": "Asset Depreciation Schedule", "width": 220},
+		{"label": _("Asset Cost Center"), "fieldname": "asset_cost_center", "fieldtype": "Link", "options": "Cost Center", "width": 150},
+		{"label": _("Asset Department"), "fieldname": "asset_department", "fieldtype": "Link", "options": "Department", "width": 150},
+		{"label": _("Company"), "fieldname": "company", "fieldtype": "Link", "options": "Company", "width": 120},
+		{"label": _("Row ID"), "fieldname": "row_id", "fieldtype": "Data", "hidden": 1, "width": 10},
+		{"label": _("Parent Row ID"), "fieldname": "parent_row_id", "fieldtype": "Data", "hidden": 1, "width": 10},
 	]
 
 
 def get_data(filters):
-	assets = get_assets(filters)
-	if not assets:
-		return []
-
-	account_map = get_depreciation_account_map(filters.company, assets)
-	account_type_map = get_account_type_map(list(set(account_map.values())))
-
-	custodians = list({d.custodian for d in assets if d.get("custodian")})
-	custodian_department_map = {}
-	if custodians:
-		for row in frappe.get_all("Employee", filters={"name": ["in", custodians]}, fields=["name", "department"]):
-			custodian_department_map[row.name] = row.department
-
-	# Keep only assets whose resolved account is a Depreciation account
-	filtered_assets = {}
-	for asset in assets:
-		account = account_map.get(asset.name)
-		if not account:
-			continue
-		if account_type_map.get(account) != "Depreciation":
-			continue
-		if filters.get("depreciation_account") and account != filters.get("depreciation_account"):
-			continue
-		filtered_assets[asset.name] = asset
-
-	if not filtered_assets:
-		return []
-
-	schedule_rows = get_schedule_rows(filters, list(filtered_assets.keys()))
+	schedule_rows = get_pending_schedule_rows(filters)
 	grouped = {}
 
 	for row in schedule_rows:
-		asset = filtered_assets.get(row.asset)
-		if not asset:
-			continue
-
-		account = account_map.get(asset.name)
-		if not account:
-			continue
-
 		is_posted = bool(row.journal_entry)
 		if is_posted and not filters.get("include_posted"):
 			continue
 
+		account = row.depreciation_account
 		posting_status = get_posting_status(row.schedule_date, is_posted, filters.to_date)
 		amount = flt(row.depreciation_amount)
 
-		grouped.setdefault(account, {}).setdefault(asset.name, []).append(
-			{
-				"depreciation_account": account,
-				"asset": asset.name,
-				"asset_name": asset.asset_name,
-				"custodian": asset.custodian,
-				"custodian_department": custodian_department_map.get(asset.custodian),
-				"item_code": asset.item_code,
-				"asset_category": asset.asset_category,
-				"total_asset_cost": flt(asset.total_asset_cost),
-				"schedule_date": row.schedule_date,
-				"pending_amount": 0.0 if is_posted else amount,
-				"posted_amount": amount if is_posted else 0.0,
-				"accumulated_amount": flt(row.accumulated_depreciation_amount),
-				"journal_entry": row.journal_entry,
-				"posting_status": posting_status,
-				"finance_book": row.finance_book,
-				"asset_depreciation_schedule": row.asset_depreciation_schedule,
-				"asset_cost_center": asset.cost_center,
-				"asset_department": asset.department,
-				"company": asset.company,
-			}
+		grouped.setdefault(account, {}).setdefault(row.asset, []).append(
+			frappe._dict(
+				{
+					"depreciation_account": account,
+					"asset": row.asset,
+					"asset_name": row.asset_name,
+					"custodian": row.custodian,
+					"custodian_department": row.custodian_department,
+					"item_code": row.item_code,
+					"asset_category": row.asset_category,
+					"total_asset_cost": flt(row.total_asset_cost),
+					"schedule_date": row.schedule_date,
+					"pending_amount": 0.0 if is_posted else amount,
+					"posted_amount": amount if is_posted else 0.0,
+					"accumulated_amount": flt(row.accumulated_depreciation_amount),
+					"journal_entry": row.journal_entry,
+					"posting_status": posting_status,
+					"finance_book": row.finance_book,
+					"asset_depreciation_schedule": row.asset_depreciation_schedule,
+					"asset_cost_center": row.asset_cost_center,
+					"asset_department": row.asset_department,
+					"company": row.company,
+				}
+			)
 		)
 
 	data = []
@@ -513,89 +327,6 @@ def get_posting_status(schedule_date, is_posted, to_date):
 	return "Pending"
 
 
-def get_assets(filters):
-	conditions = {
-		"docstatus": 1,
-		"company": filters.company,
-	}
-
-	if filters.get("asset"):
-		conditions["name"] = filters.asset
-	if filters.get("item_code"):
-		conditions["item_code"] = filters.item_code
-	if filters.get("asset_category"):
-		conditions["asset_category"] = filters.asset_category
-	if filters.get("asset_cost_center"):
-		conditions["cost_center"] = filters.asset_cost_center
-	if filters.get("asset_department"):
-		conditions["department"] = filters.asset_department
-	if filters.get("custodian_department"):
-		employee_filters = {"department": filters.custodian_department}
-		if filters.get("company"):
-			employee_filters["company"] = filters.company
-		employees = frappe.get_all("Employee", filters=employee_filters, pluck="name")
-		if not employees:
-			return []
-		conditions["custodian"] = ["in", employees]
-
-	return frappe.get_all(
-		"Asset",
-		filters=conditions,
-		fields=[
-			"name",
-			"asset_name",
-			"item_code",
-			"asset_category",
-			"company",
-			"cost_center",
-			"department",
-			"custodian",
-			"calculate_depreciation",
-			"total_asset_cost",
-		],
-		order_by="asset_category, name",
-	)
-
-
-def get_depreciation_account_map(company, assets):
-	company_default_account = frappe.get_cached_value("Company", company, "depreciation_expense_account")
-	categories = list({d.asset_category for d in assets if d.get("asset_category")})
-
-	category_account_map = {}
-	if categories:
-		rows = frappe.get_all(
-			"Asset Category Account",
-			filters={
-				"parent": ["in", categories],
-				"company_name": company,
-			},
-			fields=["parent", "depreciation_expense_account"],
-		)
-		for row in rows:
-			if row.depreciation_expense_account:
-				category_account_map[row.parent] = row.depreciation_expense_account
-
-	account_map = {}
-	for asset in assets:
-		account = category_account_map.get(asset.asset_category) or company_default_account
-		if account:
-			account_map[asset.name] = account
-
-	return account_map
-
-
-def get_account_type_map(accounts):
-	if not accounts:
-		return {}
-
-	rows = frappe.get_all(
-		"Account",
-		filters={"name": ["in", list(set(accounts))]},
-		fields=["name", "account_type"],
-	)
-	return {row.name: row.account_type for row in rows}
-
-
 @frappe.whitelist()
 def get_guideline():
 	guideline_path = os.path.join(os.path.dirname(__file__), "USER_GUIDELINE.md")
@@ -605,20 +336,15 @@ def get_guideline():
 
 def _has_asset_depreciation_schedule_doctype():
 	"""v15+ model is usable only when ADS exists AND is the active model."""
-	table_exists = frappe.db.table_exists("Asset Depreciation Schedule")
-	if not table_exists:
+	if not frappe.db.table_exists("Asset Depreciation Schedule"):
 		return False
-
-	doctype_exists = frappe.db.exists("DocType", "Asset Depreciation Schedule")
-	if not doctype_exists:
+	if not frappe.db.exists("DocType", "Asset Depreciation Schedule"):
 		return False
-
-	has_company = frappe.db.has_column("Asset Depreciation Schedule", "company")
-	has_asset = frappe.db.has_column("Asset Depreciation Schedule", "asset")
 	# Guard against orphan/broken ADS record on a v14 codebase (table exists but schema/meta is stale).
-	if not has_company or not has_asset:
+	if not frappe.db.has_column("Asset Depreciation Schedule", "company") or not frappe.db.has_column(
+		"Asset Depreciation Schedule", "asset"
+	):
 		return False
-
 	# v14 marker: Asset carries Depreciation Schedule as a child table ("schedules").
 	# In a real v15+ setup this child-table model is no longer the active one.
 	try:
@@ -626,122 +352,157 @@ def _has_asset_depreciation_schedule_doctype():
 		has_v14_schedules = any(
 			df.fieldtype == "Table" and df.options == "Depreciation Schedule" for df in asset_meta.fields
 		)
-	except Exception as e:
+	except Exception:
 		has_v14_schedules = False
 	if has_v14_schedules:
 		return False
-
 	try:
 		frappe.get_meta("Asset Depreciation Schedule")
 		return True
-	except Exception as e:
+	except Exception:
 		return False
 
 
-def get_schedule_rows(filters, asset_ids):
-	if not asset_ids:
-		return []
-
-	use_ads = _has_asset_depreciation_schedule_doctype()
-	if use_ads:
-		return _get_schedule_rows_from_ads(filters, asset_ids)
-
-	return _get_schedule_rows_from_asset(filters, asset_ids)  # v14
+def get_pending_schedule_rows(filters):
+	"""Fetch pending schedule rows using SQL (read-only) for speed."""
+	if _has_asset_depreciation_schedule_doctype():
+		return _get_pending_rows_v15(filters)
+	return _get_pending_rows_v14(filters)
 
 
-def _get_schedule_rows_from_ads(filters, asset_ids):
-	ads_filters = {
-		"docstatus": 1,
+def _build_common_conditions(filters, asset_alias="a", schedule_alias="ds"):
+	conditions = [f"{asset_alias}.docstatus = 1", f"{asset_alias}.company = %(company)s"]
+	values = {
 		"company": filters.company,
-		"asset": ["in", asset_ids],
+		"from_date": filters.get("from_date"),
+		"to_date": filters.to_date,
 	}
-	if filters.get("finance_book"):
-		ads_filters["finance_book"] = filters.finance_book
 
-	schedules = frappe.get_all(
-		"Asset Depreciation Schedule",
-		filters=ads_filters,
-		fields=["name", "asset", "finance_book"],
-	)
-	if not schedules:
-		return []
-
-	schedule_map = {d.name: d for d in schedules}
-
-	ds_filters = {
-		"parent": ["in", list(schedule_map.keys())],
-		"schedule_date": ["<=", filters.to_date],
-	}
+	conditions.append(f"{schedule_alias}.schedule_date <= %(to_date)s")
 	if filters.get("from_date"):
-		ds_filters["schedule_date"] = ["between", [filters.from_date, filters.to_date]]
+		conditions.append(f"{schedule_alias}.schedule_date >= %(from_date)s")
 
-	rows = frappe.get_all(
-		"Depreciation Schedule",
-		filters=ds_filters,
-		fields=["parent", "schedule_date", "depreciation_amount", "accumulated_depreciation_amount", "journal_entry"],
-		order_by="schedule_date asc",
-	)
-
-	result = []
-	for row in rows:
-		parent = schedule_map.get(row.parent)
-		if not parent:
-			continue
-		result.append(
-			frappe._dict(
-				{
-					"asset": parent.asset,
-					"finance_book": parent.finance_book,
-					"asset_depreciation_schedule": parent.name,
-					"schedule_date": row.schedule_date,
-					"depreciation_amount": row.depreciation_amount,
-					"accumulated_depreciation_amount": row.accumulated_depreciation_amount,
-					"journal_entry": row.journal_entry,
-				}
-			)
-		)
-
-	return result
-
-
-def _get_schedule_rows_from_asset(filters, asset_ids):
-	# v14: Depreciation Schedule is a child table of Asset (parenttype=Asset)
-	ds_filters = {
-		"parent": ["in", asset_ids],
-		"parenttype": "Asset",
-		"docstatus": 1,
-		"schedule_date": ["<=", filters.to_date],
-	}
-	if filters.get("from_date"):
-		ds_filters["schedule_date"] = ["between", [filters.from_date, filters.to_date]]
+	if filters.get("asset"):
+		conditions.append(f"{asset_alias}.name = %(asset)s")
+		values["asset"] = filters.asset
+	if filters.get("item_code"):
+		conditions.append(f"{asset_alias}.item_code = %(item_code)s")
+		values["item_code"] = filters.item_code
+	if filters.get("asset_category"):
+		conditions.append(f"{asset_alias}.asset_category = %(asset_category)s")
+		values["asset_category"] = filters.asset_category
+	if filters.get("asset_cost_center"):
+		conditions.append(f"{asset_alias}.cost_center = %(asset_cost_center)s")
+		values["asset_cost_center"] = filters.asset_cost_center
+	if filters.get("asset_department"):
+		conditions.append(f"{asset_alias}.department = %(asset_department)s")
+		values["asset_department"] = filters.asset_department
+	if filters.get("custodian_department"):
+		conditions.append("emp.department = %(custodian_department)s")
+		values["custodian_department"] = filters.custodian_department
 	if filters.get("finance_book"):
-		ds_filters["finance_book"] = filters.finance_book
+		conditions.append(f"{schedule_alias}.finance_book = %(finance_book)s")
+		values["finance_book"] = filters.finance_book
+	if filters.get("depreciation_account"):
+		conditions.append("COALESCE(aca.depreciation_expense_account, c.depreciation_expense_account) = %(depreciation_account)s")
+		values["depreciation_account"] = filters.depreciation_account
+	if filters.get("only_depreciation_account_type"):
+		conditions.append("acc.account_type = 'Depreciation'")
 
-	rows = frappe.get_all(
-		"Depreciation Schedule",
-		filters=ds_filters,
-		fields=[
-			"parent as asset",
-			"finance_book",
-			"schedule_date",
-			"depreciation_amount",
-			"accumulated_depreciation_amount",
-			"journal_entry",
-		],
-		order_by="schedule_date asc",
-	)
+	# For detail view include_posted is handled in Python (status/aggregation needs posted rows context?).
+	# We keep only non-posted by default; include posted when requested.
+	if filters.get("view") == "Account Summary" or not filters.get("include_posted"):
+		conditions.append(f"IFNULL({schedule_alias}.journal_entry, '') = ''")
 
-	return [
-		frappe._dict(
-			{
-				"asset": row.asset,
-				"finance_book": row.finance_book,
-				"asset_depreciation_schedule": None,  # no ADS doctype in v14
-				"schedule_date": row.schedule_date,
-				"depreciation_amount": row.depreciation_amount,
-				"accumulated_depreciation_amount": row.accumulated_depreciation_amount,
-				"journal_entry": row.journal_entry,
-			}
-		)
-		for row in rows
-	]
+	return " AND ".join(conditions), values
+
+
+def _get_pending_rows_v14(filters):
+	"""v14: Depreciation Schedule is a child table of Asset (parenttype='Asset')."""
+	conditions, values = _build_common_conditions(filters, asset_alias="a", schedule_alias="ds")
+
+	query = f"""
+		SELECT
+			a.name AS asset,
+			a.asset_name,
+			a.item_code,
+			a.asset_category,
+			a.company,
+			a.cost_center AS asset_cost_center,
+			a.department AS asset_department,
+			a.custodian,
+			emp.department AS custodian_department,
+			a.total_asset_cost,
+			COALESCE(aca.depreciation_expense_account, c.depreciation_expense_account) AS depreciation_account,
+			ds.schedule_date,
+			ds.depreciation_amount,
+			ds.accumulated_depreciation_amount,
+			ds.journal_entry,
+			ds.finance_book,
+			NULL AS asset_depreciation_schedule
+		FROM `tabDepreciation Schedule` ds
+		INNER JOIN `tabAsset` a
+			ON a.name = ds.parent AND ds.parenttype = 'Asset'
+		LEFT JOIN `tabAsset Category Account` aca
+			ON aca.parent = a.asset_category AND aca.company_name = %(company)s
+		LEFT JOIN `tabCompany` c
+			ON c.name = a.company
+		LEFT JOIN `tabAccount` acc
+			ON acc.name = COALESCE(aca.depreciation_expense_account, c.depreciation_expense_account)
+		LEFT JOIN `tabEmployee` emp
+			ON emp.name = a.custodian
+		WHERE ds.docstatus = 1
+			AND {conditions}
+			AND COALESCE(aca.depreciation_expense_account, c.depreciation_expense_account) IS NOT NULL
+			AND COALESCE(aca.depreciation_expense_account, c.depreciation_expense_account) != ''
+		ORDER BY COALESCE(aca.depreciation_expense_account, c.depreciation_expense_account), a.name, ds.schedule_date
+	"""
+
+	return frappe.db.sql(query, values, as_dict=True)
+
+
+def _get_pending_rows_v15(filters):
+	"""v15+: Asset Depreciation Schedule is a separate doctype; Depreciation Schedule is its child."""
+	conditions, values = _build_common_conditions(filters, asset_alias="a", schedule_alias="ds")
+
+	query = f"""
+		SELECT
+			a.name AS asset,
+			a.asset_name,
+			a.item_code,
+			a.asset_category,
+			a.company,
+			a.cost_center AS asset_cost_center,
+			a.department AS asset_department,
+			a.custodian,
+			emp.department AS custodian_department,
+			a.total_asset_cost,
+			COALESCE(aca.depreciation_expense_account, c.depreciation_expense_account) AS depreciation_account,
+			ds.schedule_date,
+			ds.depreciation_amount,
+			ds.accumulated_depreciation_amount,
+			ds.journal_entry,
+			ds.finance_book,
+			ads.name AS asset_depreciation_schedule
+		FROM `tabDepreciation Schedule` ds
+		INNER JOIN `tabAsset Depreciation Schedule` ads
+			ON ads.name = ds.parent
+		INNER JOIN `tabAsset` a
+			ON a.name = ads.asset
+		LEFT JOIN `tabAsset Category Account` aca
+			ON aca.parent = a.asset_category AND aca.company_name = %(company)s
+		LEFT JOIN `tabCompany` c
+			ON c.name = a.company
+		LEFT JOIN `tabAccount` acc
+			ON acc.name = COALESCE(aca.depreciation_expense_account, c.depreciation_expense_account)
+		LEFT JOIN `tabEmployee` emp
+			ON emp.name = a.custodian
+		WHERE ads.docstatus = 1
+			AND ds.docstatus = 1
+			AND {conditions}
+			AND COALESCE(aca.depreciation_expense_account, c.depreciation_expense_account) IS NOT NULL
+			AND COALESCE(aca.depreciation_expense_account, c.depreciation_expense_account) != ''
+		ORDER BY COALESCE(aca.depreciation_expense_account, c.depreciation_expense_account), a.name, ds.schedule_date
+	"""
+
+	return frappe.db.sql(query, values, as_dict=True)
