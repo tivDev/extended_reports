@@ -3,9 +3,16 @@
 	<div class="git-card">
 		<!-- Top Controls Row -->
 		<div class="git-controls-row">
-			<!-- Left: Status Filter Dropdown -->
+			<!-- Left: Site + Status Filter Dropdowns -->
 			<div class="git-inputs-group">
+				<div class="filter-dropdown-wrapper site-filter-wrapper">
+					<label class="control-label git-inline-label">{{ __("Site") }}</label>
+					<select class="form-control input-sm git-site-filter">
+						<option value="">{{ __("Loading sites...") }}</option>
+					</select>
+				</div>
 				<div class="filter-dropdown-wrapper">
+					<label class="control-label git-inline-label">{{ __("Filter") }}</label>
 					<select class="form-control input-sm git-status-filter">
 						<option value="all">{{ __("All Repositories") }}</option>
 						<option value="clean">{{ __("Clean Working Tree") }}</option>
@@ -21,11 +28,13 @@
 				<span class="preset-label">{{ __("Quick Filters:") }}</span>
 				<div class="preset-buttons">
 					<span class="preset-pill active" data-filter="all">{{ __("All") }}</span>
-					<span class="preset-pill" data-filter="rsn">{{ __("RSN App") }}</span>
 					<span class="preset-pill" data-filter="custom">{{ __("Custom") }}</span>
 					<span class="preset-pill" data-filter="dirty">{{ __("Changes") }}</span>
 					<span class="preset-pill" data-filter="installed">{{ __("Installed") }}</span>
 				</div>
+				<button class="btn btn-default btn-sm btn-copy-all-git" title="{{ __("Copy bench get-app and install-app commands for filtered apps") }}">
+					<i class="fa fa-copy"></i> {{ __("Copy Get Apps and Installation") }}
+				</button>
 				<button class="btn btn-default btn-sm btn-refresh-git" title="{{ __("Reload Git Status") }}">
 					<i class="fa fa-refresh"></i> {{ __("Refresh") }}
 				</button>
