@@ -105,15 +105,22 @@ frappe.query_reports["Pending Asset Depreciation by Account"] = {
 			options: "Finance Book",
 		},
 		{
+			fieldname: "only_depreciation_account_type",
+			label: __("Only Depreciation Account Type"),
+			fieldtype: "Check",
+			default: 0,
+		},
+		{
 			fieldname: "depreciation_account",
 			label: __("Depreciation Account"),
 			fieldtype: "Link",
 			options: "Account",
 			get_query: function () {
 				const company = frappe.query_report.get_filter_value("company");
+				const only_depreciation_account_type = frappe.query_report.get_filter_value("only_depreciation_account_type");
 				return {
 					filters: {
-						account_type: "Depreciation",
+						...(only_depreciation_account_type ? { account_type: "Depreciation" } : {}),
 						is_group: 0,
 						...(company ? { company } : {}),
 					},
