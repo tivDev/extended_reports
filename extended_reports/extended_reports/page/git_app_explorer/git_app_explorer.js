@@ -419,8 +419,10 @@ let GitAppExplorer = Class.extend({
 				`,
 				app_title: `
 					<div style="font-weight: 500;">${frappe.utils.escape_html(app.app_title || app.app_name)}</div>
-					${app.app_version ? `<div class="text-muted" style="font-size: 11px;">v${app.app_version}</div>` : ''}
 				`,
+				version_display: app.app_version
+					? `<span class="text-muted" style="font-size: 12px;">v${frappe.utils.escape_html(app.app_version)}</span>`
+					: `<span class="text-muted">-</span>`,
 				branch_display: branch_html,
 				upstream_display: upstream_html,
 				init_branch_display: init_branch_html,
@@ -462,7 +464,7 @@ let GitAppExplorer = Class.extend({
 				},
 				{
 					fieldname: 'app_title',
-					label: __('Title / Version'),
+					label: __('Title'),
 					fieldtype: 'HTML',
 					width: 160,
 					cell_decorator: {
@@ -472,6 +474,24 @@ let GitAppExplorer = Class.extend({
 								attributes: {
 									'data-value': title,
 									'title': title
+								}
+							};
+						}
+					}
+				},
+				{
+					fieldname: 'version_display',
+					label: __('Version'),
+					fieldtype: 'HTML',
+					width: 110,
+					cell_decorator: {
+						body(value, row) {
+							const version = (row && row.raw_app && row.raw_app.app_version) || '';
+							const display = version ? `v${version}` : '';
+							return {
+								attributes: {
+									'data-value': display,
+									'title': display
 								}
 							};
 						}
@@ -699,6 +719,7 @@ let GitAppExplorer = Class.extend({
 		table_data.forEach((row, idx) => {
 			const app_name = (row.raw_app && row.raw_app.app_name) || row.app_name || '';
 			const app_title = (row.raw_app && (row.raw_app.app_title || row.raw_app.app_name)) || '';
+			const app_version = (row.raw_app && row.raw_app.app_version) ? `v${row.raw_app.app_version}` : '';
 			const branch = (row.raw_app && row.raw_app.branch) || '';
 			const tracking = (row.raw_app && row.raw_app.tracking_branch && row.raw_app.tracking_branch !== '-') ? row.raw_app.tracking_branch : ((row.raw_app && row.raw_app.remote_name) || '');
 			const init_branch = (row.raw_app && row.raw_app.init_branch) || '';
@@ -712,6 +733,7 @@ let GitAppExplorer = Class.extend({
 					<td style="width: 40px; text-align: center; color: var(--text-muted); font-size: 11px;">${idx + 1}</td>
 					<td data-value="${frappe.utils.escape_html(app_name)}" title="${frappe.utils.escape_html(app_name)}">${row.app_display}</td>
 					<td data-value="${frappe.utils.escape_html(app_title)}" title="${frappe.utils.escape_html(app_title)}">${row.app_title}</td>
+					<td data-value="${frappe.utils.escape_html(app_version)}" title="${frappe.utils.escape_html(app_version)}">${row.version_display}</td>
 					<td data-value="${frappe.utils.escape_html(branch)}" title="${frappe.utils.escape_html(branch)}">${row.branch_display}</td>
 					<td data-value="${frappe.utils.escape_html(tracking)}" title="${frappe.utils.escape_html(tracking)}">${row.upstream_display}</td>
 					<td data-value="${frappe.utils.escape_html(init_branch)}" title="${frappe.utils.escape_html(init_branch ? `Init branch (apps.json): ${init_branch}` : '')}">${row.init_branch_display}</td>
@@ -731,7 +753,8 @@ let GitAppExplorer = Class.extend({
 						<tr>
 							<th style="width: 40px; text-align: center;">#</th>
 							<th>${__('App Name')}</th>
-							<th>${__('Title / Version')}</th>
+							<th>${__('Title')}</th>
+							<th>${__('Version')}</th>
 							<th>${__('Current Branch')}</th>
 							<th>${__('Upstream / Remote')}</th>
 							<th>${__('Init Branch')}</th>

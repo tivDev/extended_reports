@@ -88,18 +88,76 @@ def _get_available_sites(bench_path):
 	return sites
 
 
-def _get_installed_apps_for_site(site, bench_path):
-	"""Return installed app names for a site (read-only)."""
+def _get_installed_apps_info_for_site(site, bench_path):
+	"""Return installed app info for a site (read-only): {app_name: {app_version, git_branch}}."""
 	if site == frappe.local.site:
 		try:
-			return set(frappe.get_installed_apps())
+			rows = frappe.get_all(
+				"Installed Application",
+				filters={"parent": "Installed Applications"},
+				fields=["app_name", "app_version", "git_branch"],
+				limit_page_length=500,
+				ignore_permissions=True,
+			)
+			return {
+				r.app_name: {
+					"app_version": r.app_version or "",
+					"git_branch": r.git_branch or "",
+				}
+				for r in rows
+				if r.get("app_name")
+			}
 		except Exception:
-			return set()
+			try:
+				return {name: {} for name in frappe.get_installed_apps()}
+			except Exception:
+				return {}
 
 	available_sites = _get_available_sites(bench_path)
 	if site not in available_sites:
 		frappe.throw(_("Invalid site: {0}").format(site))
 
+	try:
+		res = subprocess.run(
+			[
+				"bench",
+				"--site",
+				site,
+				"execute",
+				"frappe.get_all",
+				"--kwargs",
+				json.dumps(
+					{
+						"doctype": "Installed Application",
+						"filters": {"parent": "Installed Applications"},
+						"fields": ["app_name", "app_version", "git_branch"],
+						"limit_page_length": 500,
+					}
+				),
+			],
+			cwd=bench_path,
+			capture_output=True,
+			text=True,
+			timeout=20,
+		)
+		if res.returncode == 0:
+			out = (res.stdout or "").strip()
+			start = out.find("[")
+			end = out.rfind("]")
+			if start != -1 and end != -1 and end >= start:
+				rows = json.loads(out[start : end + 1])
+				return {
+					r.get("app_name"): {
+						"app_version": r.get("app_version") or "",
+						"git_branch": r.get("git_branch") or "",
+					}
+					for r in rows
+					if isinstance(r, dict) and r.get("app_name")
+				}
+	except Exception:
+		pass
+
+	# Fallback: names only
 	try:
 		res = subprocess.run(
 			["bench", "--site", site, "list-apps"],
@@ -109,11 +167,11 @@ def _get_installed_apps_for_site(site, bench_path):
 			timeout=15,
 		)
 		if res.returncode == 0:
-			return {line.strip() for line in res.stdout.splitlines() if line.strip()}
+			return {line.strip(): {} for line in res.stdout.splitlines() if line.strip()}
 	except Exception:
 		pass
 
-	return set()
+	return {}
 
 
 @frappe.whitelist()
@@ -153,8 +211,9 @@ def get_git_apps_overview(filter_name=None, site=None):
 		except Exception:
 			pass
 
-	# Get installed apps for the selected site (read-only)
-	installed_apps = _get_installed_apps_for_site(selected_site, bench_path)
+	# Get installed apps for the selected site (read-only, site-filtered)
+	installed_apps_info = _get_installed_apps_info_for_site(selected_site, bench_path)
+	installed_apps = set(installed_apps_info.keys())
 
 	all_app_names = []
 	if os.path.exists(apps_dir):
@@ -187,12 +246,15 @@ def get_git_apps_overview(filter_name=None, site=None):
 		asset_link = os.path.join(sites_path, "assets", app_name)
 		asset_symlink_ok = os.path.islink(asset_link)
 
-		resolution = (apps_json_data.get(app_name) or {}).get("resolution") or {}
+		raw_resolution = (apps_json_data.get(app_name) or {}).get("resolution")
+		resolution = raw_resolution if isinstance(raw_resolution, dict) else {}
+		site_app_info = installed_apps_info.get(app_name) or {}
+		app_version = site_app_info.get("app_version") or hooks_meta["version"]
 		app_data = {
 			"app_name": app_name,
 			"app_title": hooks_meta["title"],
 			"app_publisher": hooks_meta["publisher"],
-			"app_version": hooks_meta["version"],
+			"app_version": app_version,
 			"app_description": hooks_meta["description"],
 			"app_path": app_path,
 			"is_repo": is_repo,
