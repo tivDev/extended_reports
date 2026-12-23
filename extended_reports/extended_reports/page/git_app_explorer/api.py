@@ -72,8 +72,110 @@ def _get_app_hooks_metadata(app_name, app_path):
 	return meta
 
 
+def _get_available_sites(bench_path):
+	"""Return valid site names (directories containing site_config.json)."""
+	sites_path = os.path.join(bench_path, "sites")
+	sites = []
+	try:
+		for name in sorted(os.listdir(sites_path)):
+			if name.startswith("."):
+				continue
+			site_path = os.path.join(sites_path, name)
+			if os.path.isdir(site_path) and os.path.exists(os.path.join(site_path, "site_config.json")):
+				sites.append(name)
+	except Exception:
+		pass
+	return sites
+
+
+def _get_installed_apps_info_for_site(site, bench_path):
+	"""Return installed app info for a site (read-only): {app_name: {app_version, git_branch}}."""
+	if site == frappe.local.site:
+		try:
+			rows = frappe.get_all(
+				"Installed Application",
+				filters={"parent": "Installed Applications"},
+				fields=["app_name", "app_version", "git_branch"],
+				limit_page_length=500,
+				ignore_permissions=True,
+			)
+			return {
+				r.app_name: {
+					"app_version": r.app_version or "",
+					"git_branch": r.git_branch or "",
+				}
+				for r in rows
+				if r.get("app_name")
+			}
+		except Exception:
+			try:
+				return {name: {} for name in frappe.get_installed_apps()}
+			except Exception:
+				return {}
+
+	available_sites = _get_available_sites(bench_path)
+	if site not in available_sites:
+		frappe.throw(_("Invalid site: {0}").format(site))
+
+	try:
+		res = subprocess.run(
+			[
+				"bench",
+				"--site",
+				site,
+				"execute",
+				"frappe.get_all",
+				"--kwargs",
+				json.dumps(
+					{
+						"doctype": "Installed Application",
+						"filters": {"parent": "Installed Applications"},
+						"fields": ["app_name", "app_version", "git_branch"],
+						"limit_page_length": 500,
+					}
+				),
+			],
+			cwd=bench_path,
+			capture_output=True,
+			text=True,
+			timeout=20,
+		)
+		if res.returncode == 0:
+			out = (res.stdout or "").strip()
+			start = out.find("[")
+			end = out.rfind("]")
+			if start != -1 and end != -1 and end >= start:
+				rows = json.loads(out[start : end + 1])
+				return {
+					r.get("app_name"): {
+						"app_version": r.get("app_version") or "",
+						"git_branch": r.get("git_branch") or "",
+					}
+					for r in rows
+					if isinstance(r, dict) and r.get("app_name")
+				}
+	except Exception:
+		pass
+
+	# Fallback: names only
+	try:
+		res = subprocess.run(
+			["bench", "--site", site, "list-apps"],
+			cwd=bench_path,
+			capture_output=True,
+			text=True,
+			timeout=15,
+		)
+		if res.returncode == 0:
+			return {line.strip(): {} for line in res.stdout.splitlines() if line.strip()}
+	except Exception:
+		pass
+
+	return {}
+
+
 @frappe.whitelist()
-def get_git_apps_overview(filter_name=None):
+def get_git_apps_overview(filter_name=None, site=None):
 	"""Returns overview of all bench apps, git links, branches, and working tree statuses."""
 	if not frappe.has_permission("Page", "read"):
 		frappe.throw(_("Not permitted to view Git App Explorer"), frappe.PermissionError)
@@ -81,6 +183,13 @@ def get_git_apps_overview(filter_name=None):
 	bench_path = frappe.utils.get_bench_path()
 	apps_dir = os.path.join(bench_path, "apps")
 	sites_path = os.path.join(bench_path, "sites")
+
+	available_sites = _get_available_sites(bench_path)
+	selected_site = (site or frappe.local.site or "").strip()
+	if not selected_site:
+		selected_site = frappe.local.site
+	if available_sites and selected_site not in available_sites:
+		frappe.throw(_("Invalid site: {0}").format(selected_site))
 
 	# Read sites/apps.json for recorded git resolutions
 	apps_json_data = {}
@@ -102,11 +211,9 @@ def get_git_apps_overview(filter_name=None):
 		except Exception:
 			pass
 
-	# Get installed apps for the current site
-	try:
-		installed_apps = set(frappe.get_installed_apps())
-	except Exception:
-		installed_apps = set()
+	# Get installed apps for the selected site (read-only, site-filtered)
+	installed_apps_info = _get_installed_apps_info_for_site(selected_site, bench_path)
+	installed_apps = set(installed_apps_info.keys())
 
 	all_app_names = []
 	if os.path.exists(apps_dir):
@@ -139,11 +246,15 @@ def get_git_apps_overview(filter_name=None):
 		asset_link = os.path.join(sites_path, "assets", app_name)
 		asset_symlink_ok = os.path.islink(asset_link)
 
+		raw_resolution = (apps_json_data.get(app_name) or {}).get("resolution")
+		resolution = raw_resolution if isinstance(raw_resolution, dict) else {}
+		site_app_info = installed_apps_info.get(app_name) or {}
+		app_version = site_app_info.get("app_version") or hooks_meta["version"]
 		app_data = {
 			"app_name": app_name,
 			"app_title": hooks_meta["title"],
 			"app_publisher": hooks_meta["publisher"],
-			"app_version": hooks_meta["version"],
+			"app_version": app_version,
 			"app_description": hooks_meta["description"],
 			"app_path": app_path,
 			"is_repo": is_repo,
@@ -162,7 +273,8 @@ def get_git_apps_overview(filter_name=None):
 			"is_clean": True,
 			"uncommitted_count": 0,
 			"uncommitted_files": [],
-			"apps_json_resolution": apps_json_data.get(app_name, {}).get("resolution"),
+			"apps_json_resolution": resolution,
+			"init_branch": resolution.get("branch") or "",
 			"is_restored": True,
 		}
 
@@ -265,7 +377,9 @@ def get_git_apps_overview(filter_name=None):
 		"dirty_count": dirty_repos,
 		"installed_count": installed_count,
 		"bench_path": bench_path,
-		"current_site": frappe.local.site,
+		"current_site": selected_site,
+		"selected_site": selected_site,
+		"available_sites": available_sites,
 	}
 
 	return {

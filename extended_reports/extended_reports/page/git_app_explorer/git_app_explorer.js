@@ -14,6 +14,8 @@ let GitAppExplorer = Class.extend({
 		this.filtered_apps = [];
 		this.summary = null;
 		this.current_filter = 'all';
+		this.current_site = (frappe.boot && frappe.boot.sitename) || (frappe.defaults && frappe.defaults.get_default('site')) || '';
+		this.available_sites = [];
 		this.easy_table_instance = null;
 
 		this.make();
@@ -29,7 +31,14 @@ let GitAppExplorer = Class.extend({
 					<div class="git-card">
 						<div class="git-controls-row">
 							<div class="git-inputs-group">
+								<div class="filter-dropdown-wrapper site-filter-wrapper">
+									<label class="control-label git-inline-label">${__('Site')}</label>
+									<select class="form-control input-sm git-site-filter">
+										<option value="">${__('Loading sites...')}</option>
+									</select>
+								</div>
 								<div class="filter-dropdown-wrapper">
+									<label class="control-label git-inline-label">${__('Filter')}</label>
 									<select class="form-control input-sm git-status-filter">
 										<option value="all">${__('All Repositories')}</option>
 										<option value="clean">${__('Clean Working Tree')}</option>
@@ -43,11 +52,13 @@ let GitAppExplorer = Class.extend({
 								<span class="preset-label">${__('Quick Filters:')}</span>
 								<div class="preset-buttons">
 									<span class="preset-pill active" data-filter="all">${__('All')}</span>
-									<span class="preset-pill" data-filter="rsn">${__('RSN App')}</span>
 									<span class="preset-pill" data-filter="custom">${__('Custom')}</span>
 									<span class="preset-pill" data-filter="dirty">${__('Changes')}</span>
 									<span class="preset-pill" data-filter="installed">${__('Installed')}</span>
 								</div>
+								<button class="btn btn-default btn-sm btn-copy-all-git" title="${__('Copy bench get-app and install-app commands for filtered apps')}">
+									<i class="fa fa-copy"></i> ${__('Copy Get Apps and Installation')}
+								</button>
 								<button class="btn btn-default btn-sm btn-refresh-git" title="${__('Reload Git Status')}">
 									<i class="fa fa-refresh"></i> ${__('Refresh')}
 								</button>
@@ -93,6 +104,12 @@ let GitAppExplorer = Class.extend({
 		const self = this;
 		const $container = this.page.main;
 
+		// Site filter dropdown
+		$container.on('change', '.git-site-filter', function () {
+			self.current_site = $(this).val();
+			self.load_data();
+		});
+
 		// Status filter dropdown
 		$container.on('change', '.git-status-filter', function () {
 			self.current_filter = $(this).val();
@@ -113,10 +130,16 @@ let GitAppExplorer = Class.extend({
 
 		// Refresh button
 		$container.on('click', '.btn-refresh-git', function () {
-			$(this).find('i').addClass('fa-spin');
+			const $btn = $(this);
+			$btn.find('i').addClass('fa-spin');
 			self.load_data(() => {
-				$(this).find('i').removeClass('fa-spin');
+				$btn.find('i').removeClass('fa-spin');
 			});
+		});
+
+		// Copy all git URLs (bench get-app commands)
+		$container.on('click', '.btn-copy-all-git', function () {
+			self.copy_all_git_urls();
 		});
 
 		// Delegated Copy Remote Link button
@@ -153,10 +176,16 @@ let GitAppExplorer = Class.extend({
 
 		frappe.call({
 			method: 'extended_reports.extended_reports.page.git_app_explorer.api.get_git_apps_overview',
+			args: {
+				site: self.current_site || null
+			},
 			callback: function (r) {
 				if (r && r.message) {
 					self.apps = r.message.apps || [];
 					self.summary = r.message.summary || {};
+					self.available_sites = (self.summary.available_sites || []).slice();
+					self.current_site = self.summary.selected_site || self.summary.current_site || self.current_site;
+					self.update_site_options();
 					self.update_summary_badges();
 					self.apply_filter();
 				} else {
@@ -183,14 +212,33 @@ let GitAppExplorer = Class.extend({
 		});
 	},
 
+	update_site_options: function () {
+		const $select = this.page.main.find('.git-site-filter');
+		if (!$select.length) return;
+
+		const sites = this.available_sites && this.available_sites.length
+			? this.available_sites
+			: (this.current_site ? [this.current_site] : []);
+
+		const options_html = sites.length
+			? sites.map(site => `<option value="${frappe.utils.escape_html(site)}">${frappe.utils.escape_html(site)}</option>`).join('')
+			: `<option value="">${__('No sites found')}</option>`;
+
+		$select.html(options_html);
+		if (this.current_site) {
+			$select.val(this.current_site);
+		}
+	},
+
 	update_summary_badges: function () {
 		if (!this.summary) return;
 		const s = this.summary;
+		const site_label = s.selected_site || s.current_site || this.current_site || '-';
 		this.page.main.find('#badgeTotalApps').text(`${s.total_apps || 0} ${__('Apps')}`);
 		this.page.main.find('#badgeTotalRepos').text(`${s.repo_count || 0} ${__('Git Repos')}`);
 		this.page.main.find('#badgeCleanRepos').text(`${s.clean_count || 0} ${__('Clean')}`);
 		this.page.main.find('#badgeDirtyRepos').text(`${s.dirty_count || 0} ${__('With Changes')}`);
-		this.page.main.find('#badgeSiteApps').text(`${__('Site:')} ${s.current_site || 'rsn.local'}`);
+		this.page.main.find('#badgeSiteApps').text(`${__('Site:')} ${site_label}`);
 	},
 
 	apply_filter: function () {
@@ -284,6 +332,33 @@ let GitAppExplorer = Class.extend({
 				branch_html = `<span class="text-muted">-</span>`;
 			}
 
+			// Upstream / Remote HTML
+			let upstream_html = '';
+			if (app.is_repo) {
+				const remote_name = app.remote_name || '';
+				const tracking = (app.tracking_branch && app.tracking_branch !== '-') ? app.tracking_branch : '';
+				if (remote_name || tracking) {
+					upstream_html = `
+						<div class="upstream-box">
+							${remote_name ? `<span class="remote-name-badge"><i class="fa fa-cloud"></i> ${frappe.utils.escape_html(remote_name)}</span>` : ''}
+							${tracking ? `<div class="text-muted upstream-tracking" title="${frappe.utils.escape_html(tracking)}">${frappe.utils.escape_html(tracking)}</div>` : ''}
+						</div>
+					`;
+				} else {
+					upstream_html = `<span class="text-muted">-</span>`;
+				}
+			} else {
+				upstream_html = `<span class="text-muted">-</span>`;
+			}
+
+			// Init Branch HTML (from apps.json resolution)
+			let init_branch_html = '';
+			if (app.init_branch) {
+				init_branch_html = `<span class="branch-badge init-branch-badge" title="${__('Branch used when app was first added (apps.json)')}"><i class="fa fa-flag-o"></i> ${frappe.utils.escape_html(app.init_branch)}</span>`;
+			} else {
+				init_branch_html = `<span class="text-muted">-</span>`;
+			}
+
 			// Latest Commit HTML
 			let commit_html = '';
 			if (app.latest_commit) {
@@ -344,9 +419,13 @@ let GitAppExplorer = Class.extend({
 				`,
 				app_title: `
 					<div style="font-weight: 500;">${frappe.utils.escape_html(app.app_title || app.app_name)}</div>
-					${app.app_version ? `<div class="text-muted" style="font-size: 11px;">v${app.app_version}</div>` : ''}
 				`,
+				version_display: app.app_version
+					? `<span class="text-muted" style="font-size: 12px;">v${frappe.utils.escape_html(app.app_version)}</span>`
+					: `<span class="text-muted">-</span>`,
 				branch_display: branch_html,
+				upstream_display: upstream_html,
+				init_branch_display: init_branch_html,
 				remote_display: remote_html,
 				commit_display: commit_html,
 				status_display: status_html,
@@ -385,7 +464,7 @@ let GitAppExplorer = Class.extend({
 				},
 				{
 					fieldname: 'app_title',
-					label: __('Title / Version'),
+					label: __('Title'),
 					fieldtype: 'HTML',
 					width: 160,
 					cell_decorator: {
@@ -395,6 +474,24 @@ let GitAppExplorer = Class.extend({
 								attributes: {
 									'data-value': title,
 									'title': title
+								}
+							};
+						}
+					}
+				},
+				{
+					fieldname: 'version_display',
+					label: __('Version'),
+					fieldtype: 'HTML',
+					width: 110,
+					cell_decorator: {
+						body(value, row) {
+							const version = (row && row.raw_app && row.raw_app.app_version) || '';
+							const display = version ? `v${version}` : '';
+							return {
+								attributes: {
+									'data-value': display,
+									'title': display
 								}
 							};
 						}
@@ -412,6 +509,42 @@ let GitAppExplorer = Class.extend({
 								attributes: {
 									'data-value': branch,
 									'title': branch
+								}
+							};
+						}
+					}
+				},
+				{
+					fieldname: 'upstream_display',
+					label: __('Upstream / Remote'),
+					fieldtype: 'HTML',
+					width: 170,
+					cell_decorator: {
+						body(value, row) {
+							const tracking = (row && row.raw_app && row.raw_app.tracking_branch && row.raw_app.tracking_branch !== '-') ? row.raw_app.tracking_branch : '';
+							const remote = (row && row.raw_app && row.raw_app.remote_name) || '';
+							const val = tracking || remote || '';
+							return {
+								attributes: {
+									'data-value': val,
+									'title': val
+								}
+							};
+						}
+					}
+				},
+				{
+					fieldname: 'init_branch_display',
+					label: __('Init Branch'),
+					fieldtype: 'HTML',
+					width: 130,
+					cell_decorator: {
+						body(value, row) {
+							const init_branch = (row && row.raw_app && row.raw_app.init_branch) || '';
+							return {
+								attributes: {
+									'data-value': init_branch,
+									'title': init_branch ? __('Init branch (apps.json): {0}', [init_branch]) : ''
 								}
 							};
 						}
@@ -586,7 +719,10 @@ let GitAppExplorer = Class.extend({
 		table_data.forEach((row, idx) => {
 			const app_name = (row.raw_app && row.raw_app.app_name) || row.app_name || '';
 			const app_title = (row.raw_app && (row.raw_app.app_title || row.raw_app.app_name)) || '';
+			const app_version = (row.raw_app && row.raw_app.app_version) ? `v${row.raw_app.app_version}` : '';
 			const branch = (row.raw_app && row.raw_app.branch) || '';
+			const tracking = (row.raw_app && row.raw_app.tracking_branch && row.raw_app.tracking_branch !== '-') ? row.raw_app.tracking_branch : ((row.raw_app && row.raw_app.remote_name) || '');
+			const init_branch = (row.raw_app && row.raw_app.init_branch) || '';
 			const git_url = (row.raw_app && row.raw_app.remote_url) || '';
 			const commit_msg = (row.raw_app && row.raw_app.latest_commit && row.raw_app.latest_commit.message) || '';
 			const status = (row.raw_app && (row.raw_app.is_repo ? (row.raw_app.is_clean ? 'Clean' : `${row.raw_app.uncommitted_count} Modified`) : 'Not Git')) || '';
@@ -597,7 +733,10 @@ let GitAppExplorer = Class.extend({
 					<td style="width: 40px; text-align: center; color: var(--text-muted); font-size: 11px;">${idx + 1}</td>
 					<td data-value="${frappe.utils.escape_html(app_name)}" title="${frappe.utils.escape_html(app_name)}">${row.app_display}</td>
 					<td data-value="${frappe.utils.escape_html(app_title)}" title="${frappe.utils.escape_html(app_title)}">${row.app_title}</td>
+					<td data-value="${frappe.utils.escape_html(app_version)}" title="${frappe.utils.escape_html(app_version)}">${row.version_display}</td>
 					<td data-value="${frappe.utils.escape_html(branch)}" title="${frappe.utils.escape_html(branch)}">${row.branch_display}</td>
+					<td data-value="${frappe.utils.escape_html(tracking)}" title="${frappe.utils.escape_html(tracking)}">${row.upstream_display}</td>
+					<td data-value="${frappe.utils.escape_html(init_branch)}" title="${frappe.utils.escape_html(init_branch ? `Init branch (apps.json): ${init_branch}` : '')}">${row.init_branch_display}</td>
 					<td data-value="${frappe.utils.escape_html(git_url)}" title="${frappe.utils.escape_html(git_url)}">${row.remote_display}</td>
 					<td data-value="${frappe.utils.escape_html(commit_msg)}" title="${frappe.utils.escape_html(commit_msg)}">${row.commit_display}</td>
 					<td data-value="${frappe.utils.escape_html(status)}" title="${frappe.utils.escape_html(status)}">${row.status_display}</td>
@@ -614,8 +753,11 @@ let GitAppExplorer = Class.extend({
 						<tr>
 							<th style="width: 40px; text-align: center;">#</th>
 							<th>${__('App Name')}</th>
-							<th>${__('Title / Version')}</th>
+							<th>${__('Title')}</th>
+							<th>${__('Version')}</th>
 							<th>${__('Current Branch')}</th>
+							<th>${__('Upstream / Remote')}</th>
+							<th>${__('Init Branch')}</th>
 							<th>${__('Git Remote Link')}</th>
 							<th>${__('Latest Commit')}</th>
 							<th>${__('Status')}</th>
@@ -629,6 +771,44 @@ let GitAppExplorer = Class.extend({
 				</table>
 			</div>
 		`);
+	},
+
+	copy_all_git_urls: function () {
+		const skip_apps = new Set(['frappe', 'hrms', 'erpnext', 'payments']);
+		const apps = (this.filtered_apps || []).filter(app => app && app.app_name && app.remote_url && !skip_apps.has(app.app_name));
+		if (!apps.length) {
+			frappe.show_alert({
+				message: __('No apps to copy in the current filter.'),
+				indicator: 'orange'
+			}, 4);
+			return;
+		}
+
+		const get_commands = apps.map(app => {
+			const url = (app.remote_url || '').trim();
+			const init_branch = (app.init_branch || '').trim();
+			if (init_branch === 'develop') {
+				return `bench get-app ${url} --branch develop`;
+			}
+			return `bench get-app ${url}`;
+		});
+
+		const site_name = (this.summary && (this.summary.selected_site || this.summary.current_site)) || this.current_site || 'site_name';
+		const install_commands = apps.map(app => `bench --site ${site_name} install-app ${app.app_name}`);
+
+		const blocks = [];
+		if (get_commands.length) {
+			blocks.push(get_commands.join('\n'));
+		}
+		if (install_commands.length) {
+			blocks.push(install_commands.join('\n'));
+		}
+
+		frappe.utils.copy_to_clipboard(blocks.join('\n\n'));
+		frappe.show_alert({
+			message: __('Copied {0} get-app and {1} install-app command(s)', [get_commands.length, install_commands.length]),
+			indicator: 'green'
+		}, 4);
 	},
 
 	show_commit_log_modal: function (app_name) {
