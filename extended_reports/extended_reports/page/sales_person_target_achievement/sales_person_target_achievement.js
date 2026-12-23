@@ -672,7 +672,8 @@ class SalesPersonTargetAchievementPage {
 											let pctLabel = "(N/A)";
 											if (value && targetValue) {
 												const pct = (flt(value) / flt(targetValue)) * 100;
-												pctLabel = `(${format_number(pct, null, 3)}%)`;
+												const pctFormatted = String(frappe.format(pct, { fieldtype: "Percent" }) || "").replace(/<[^>]*>/g, "").trim();
+												pctLabel = `(${pctFormatted})`;
 											} else if (!value) {
 												pctLabel = "(N/A)";
 											}

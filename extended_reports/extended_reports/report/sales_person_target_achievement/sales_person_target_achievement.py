@@ -27,8 +27,20 @@ def execute(filters=None):
 	validate_filters(filters)
 
 	columns = get_columns(filters)
-	data = get_data(filters)
-	return columns, data
+	result = get_report_result(filters)
+	data = get_data(filters, result)
+	chart = get_chart(filters, result)
+	return columns, data, None, chart
+
+
+def get_report_result(filters):
+	return get_sales_person_target_details(
+		sales_person=filters.get("sales_person"),
+		fiscal_year=filters.get("fiscal_year"),
+		measure_by=filters.measure_by,
+		period_type=filters.period_type,
+		hierarchy_sum=filters.hierarchy_sum,
+	)
 
 
 def validate_filters(filters):
@@ -132,14 +144,9 @@ def get_columns(filters):
 	return columns
 
 
-def get_data(filters):
-	result = get_sales_person_target_details(
-		sales_person=filters.get("sales_person"),
-		fiscal_year=filters.get("fiscal_year"),
-		measure_by=filters.measure_by,
-		period_type=filters.period_type,
-		hierarchy_sum=filters.hierarchy_sum,
-	)
+def get_data(filters, result=None):
+	if result is None:
+		result = get_report_result(filters)
 
 	rows_by_name = {}
 	for row in (result or {}).get("sales_persons") or []:
@@ -260,6 +267,74 @@ def _apply_period_values(out, visible_items, period_labels, target_series, actua
 	out["total_target"] = total_target
 	out["total_actual"] = total_actual
 	out["total_pct"] = (total_actual / total_target * 100.0) if total_target else 0.0
+
+
+def get_chart(filters, result=None):
+	result = result or {}
+	rows = (result or {}).get("sales_persons") or []
+	if not rows:
+		return None
+
+	period_type = normalize_period_type(filters.get("period_type"))
+	period_labels = get_period_labels(period_type)
+	visible_items = get_visible_items(filters)
+
+	rows_by_name = {r.get("sales_person"): r for r in rows if r.get("sales_person")}
+	if not rows_by_name:
+		return None
+
+	# Avoid double-counting hierarchy: use selected row, or top-level visible rows.
+	selected = (filters.get("sales_person") or "").strip()
+	if selected and selected in rows_by_name:
+		chart_rows = [rows_by_name[selected]]
+	else:
+		meta = frappe.get_all(
+			"Sales Person",
+			filters={"name": ["in", list(rows_by_name.keys())]},
+			fields=["name", "parent_sales_person"],
+		)
+		parent_map = {m.name: m.parent_sales_person for m in meta}
+		chart_rows = [row for name, row in rows_by_name.items() if parent_map.get(name) not in rows_by_name]
+		if not chart_rows:
+			chart_rows = list(rows_by_name.values())
+
+	# Separate bars per visible item (no summing across items).
+	color_pairs = {
+		"lead": ("#03045e", "#d90429"),
+		"opportunity": ("#0077b6", "#ef476f"),
+		"quotation": ("#03045e", "#d90429"),
+		"sales_order": ("#0077b6", "#ef476f"),
+		"sales_invoice": ("#00b4d8", "#f77f00"),
+	}
+	datasets = []
+	colors = []
+	for item in visible_items:
+		key = item["key"]
+		label = _(item["label"])
+		target_values = [0.0] * len(period_labels)
+		actual_values = [0.0] * len(period_labels)
+
+		for row in chart_rows:
+			target_series = get_item_series(row, period_type=period_type, dataset_key="datasets")
+			actual_series = get_item_series(row, period_type=period_type, dataset_key="actual_datasets")
+			for idx in range(len(period_labels)):
+				target_values[idx] += _safe_num((target_series.get(key) or [])[idx]) if idx < len(target_series.get(key) or []) else 0.0
+				actual_values[idx] += _safe_num((actual_series.get(key) or [])[idx]) if idx < len(actual_series.get(key) or []) else 0.0
+
+		target_color, actual_color = color_pairs.get(key, ("#03045e", "#d90429"))
+		datasets.append({"name": _("{0} Target").format(label), "values": [round(v, 3) for v in target_values]})
+		datasets.append({"name": _("{0} Actual").format(label), "values": [round(v, 3) for v in actual_values]})
+		colors.extend([target_color, actual_color])
+
+	return {
+		"data": {
+			"labels": period_labels,
+			"datasets": datasets,
+		},
+		"type": "bar",
+		"colors": colors,
+		"barOptions": {"spaceRatio": 0.3},
+	}
 
 
 def get_item_series(sales_person_row, period_type=None, dataset_key="datasets"):
