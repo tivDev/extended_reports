@@ -1,0 +1,61 @@
+<div class="sales-person-target-achievement-container" id="salesPersonTargetAchievementContainer">
+	<div class="spta-filter-card">
+		<div class="spta-filter-header">
+			<div class="spta-filter-title">{{ __("Filters") }}</div>
+			<div class="spta-filter-subtitle">{{ __("Select criteria to view sales person target achievement.") }}</div>
+		</div>
+		<div class="spta-filter-row">
+			<div class="spta-filter-field">
+				<div id="sptaPeriodTypeFieldMount"></div>
+			</div>
+			<div class="spta-filter-field">
+				<div id="sptaFiscalYearFieldMount"></div>
+			</div>
+			<div class="spta-filter-field">
+				<div id="sptaSalesPersonFieldMount"></div>
+			</div>
+			<div class="spta-filter-field">
+				<div id="sptaMeasureByFieldMount"></div>
+			</div>
+			<div class="spta-filter-field">
+				<div id="sptaHierarchySumFieldMount"></div>
+			</div>
+		</div>
+	</div>
+
+	<div class="spta-summary-section" id="sptaSummarySection">
+		<div class="spta-summary-card" data-card="lead">
+			<div class="spta-summary-card-label">{{ __("Lead") }}</div>
+			<div class="spta-summary-card-value" id="sptaCardLeadTotal">120</div>
+			</div>
+		<div class="spta-summary-card" data-card="opportunity">
+			<div class="spta-summary-card-label">{{ __("Opportunity") }}</div>
+			<div class="spta-summary-card-value" id="sptaCardOpportunityTotal">0</div>
+			</div>
+		<div class="spta-summary-card" data-card="quotation">
+			<div class="spta-summary-card-label">{{ __("Quotation") }}</div>
+			<div class="spta-summary-card-value" id="sptaCardQuotationTotal">0</div>
+			</div>
+		<div class="spta-summary-card" data-card="sales_order">
+			<div class="spta-summary-card-label">{{ __("Sales Order") }}</div>
+			<div class="spta-summary-card-value" id="sptaCardSalesOrderTotal">0</div>
+			</div>
+		<div class="spta-summary-card" data-card="sales_invoice">
+			<div class="spta-summary-card-label">{{ __("Sales Invoice") }}</div>
+			<div class="spta-summary-card-value" id="sptaCardSalesInvoiceTotal">0</div>
+			</div>
+	</div>
+
+	<div class="spta-sales-person-section" id="sptaSalesPersonSection">
+		<hr>
+		<div class="spta-section-header">
+			<div class="spta-section-title">{{ __("Sales Person") }}</div>
+			<div class="spta-section-subtitle">{{ __("Sales person performance summary (filtered by Fiscal Year).") }}</div>
+		</div>
+		<div class="spta-sales-person-cards" id="sptaSalesPersonCards">
+			<div class="spta-empty-state" id="sptaSalesPersonEmptyState">
+				{{ __("Select a Fiscal Year to view details.") }}
+			</div>
+		</div>
+	</div>
+</div>
