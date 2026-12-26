@@ -320,6 +320,10 @@ body.theme-dark .spta-filter-field .link-btn a:hover {
 	font-size: 13px;
 	color: var(--text-muted, #64748b);
 	text-align: center;
+	height: 45vh;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 }
 
 @media (max-width: 1200px) {
