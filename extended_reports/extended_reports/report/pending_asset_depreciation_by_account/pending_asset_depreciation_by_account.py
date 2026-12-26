@@ -12,7 +12,7 @@ def execute(filters=None):
 	filters = frappe._dict(filters or {})
 	validate_filters(filters)
 
-	if filters.get("view") == "Account Summary":
+	if filters.get("view") in ("Account Summary", "Account Summary with Item"):
 		columns = get_summary_columns(filters)
 		data = get_summary_data(filters)
 	else:
@@ -37,7 +37,7 @@ def validate_filters(filters):
 	if filters.get("from_date") and filters.from_date > filters.to_date:
 		frappe.throw(_("From Date cannot be after To Date"))
 
-	if filters.get("view") == "Account Summary":
+	if filters.get("view") in ("Account Summary", "Account Summary with Item"):
 		if not filters.get("from_date") or not filters.get("to_date"):
 			frappe.throw(_("From Date and To Date are required for Account Summary view"))
 
@@ -74,14 +74,28 @@ def get_summary_columns(filters):
 			"options": "Account",
 			"width": 280,
 		},
+	]
+
+	if filters.get("view") == "Account Summary with Item":
+		columns.append(
+			{
+				"label": _("Item"),
+				"fieldname": "item_code",
+				"fieldtype": "Link",
+				"options": "Item",
+				"width": 180,
+			}
+		)
+
+	columns.append(
 		{
 			"label": _("Total"),
 			"fieldname": "total_pending_amount",
 			"fieldtype": "Currency",
 			"options": "Company:company:default_currency",
 			"width": 140,
-		},
-	]
+		}
+	)
 
 	for month in get_month_range(filters.from_date, filters.to_date):
 		columns.append(
@@ -103,12 +117,20 @@ def get_summary_columns(filters):
 			"width": 120,
 		}
 	)
+
+	if filters.get("view") == "Account Summary with Item":
+		columns.extend([
+			{"label": _("Row ID"), "fieldname": "row_id", "fieldtype": "Data", "hidden": 1, "width": 10},
+			{"label": _("Parent Row ID"), "fieldname": "parent_row_id", "fieldtype": "Data", "hidden": 1, "width": 10},
+		])
+
 	return columns
 
 
 def get_summary_data(filters):
 	rows = get_pending_schedule_rows(filters)
 	grouped = {}
+	item_grouped = {}
 
 	for row in rows:
 		is_posted = bool(row.journal_entry)
@@ -122,20 +144,58 @@ def get_summary_data(filters):
 		grouped.setdefault(account, {})
 		grouped[account][month_key] = flt(grouped[account].get(month_key)) + amount
 
+		if filters.get("view") == "Account Summary with Item":
+			item_code = row.item_code or _("(No Item)")
+			item_grouped.setdefault(account, {}).setdefault(item_code, {})
+			item_grouped[account][item_code][month_key] = flt(item_grouped[account][item_code].get(month_key)) + amount
+
 	data = []
+	months = get_month_range(filters.from_date, filters.to_date)
+
 	for account in sorted(grouped.keys()):
 		row = {
 			"depreciation_account": account,
 			"company": filters.company,
 		}
 		total = 0.0
-		for month in get_month_range(filters.from_date, filters.to_date):
+		for month in months:
 			key = get_month_key(month)
 			value = flt(grouped[account].get(key))
 			row[key] = value
 			total += value
 		row["total_pending_amount"] = total
-		data.append(row)
+
+		if filters.get("view") == "Account Summary with Item":
+			account_row_id = f"acct::{account}"
+			row.update({
+				"item_code": "",
+				"row_id": account_row_id,
+				"parent_row_id": None,
+				"indent": 0,
+				"is_group": 1,
+			})
+			data.append(row)
+
+			for item_code in sorted((item_grouped.get(account) or {}).keys()):
+				item_row = {
+					"depreciation_account": "",
+					"item_code": "" if item_code == _("(No Item)") else item_code,
+					"company": filters.company,
+					"row_id": f"item::{account}::{item_code}",
+					"parent_row_id": account_row_id,
+					"indent": 1,
+					"is_group": 0,
+				}
+				item_total = 0.0
+				for month in months:
+					key = get_month_key(month)
+					value = flt((item_grouped.get(account) or {}).get(item_code, {}).get(key))
+					item_row[key] = value
+					item_total += value
+				item_row["total_pending_amount"] = item_total
+				data.append(item_row)
+		else:
+			data.append(row)
 
 	return data
 
