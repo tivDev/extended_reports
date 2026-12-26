@@ -76,7 +76,7 @@ frappe.query_reports["Pending Asset Depreciation by Account"] = {
 			fieldname: "view",
 			label: __("View"),
 			fieldtype: "Select",
-			options: ["Asset & Schedule Detail", "Account Summary"],
+			options: ["Asset & Schedule Detail", "Account Summary", "Account Summary with Item"],
 			default: "Asset & Schedule Detail",
 			reqd: 1,
 		},
